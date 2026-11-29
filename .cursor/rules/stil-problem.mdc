@@ -1,0 +1,23 @@
+---
+description: Top-level problem for this CCTV research
+alwaysApply: true
+---
+
+# Spatio-Temporal Inconsistency Learning
+
+The top-level problem, revised by the user on 15 October 2026, is an environment-consistent framework: temporally aware time predictions that are not diffused by motion noise, usable for CCTV video verification.
+
+The burst result on GT-Loc is the ground, not the detector:
+
+- Near-simultaneous frames should agree if the cue is the stable environment.
+- Non-zero drift shows sensitivity to short-term visual change.
+- That drift does not prove foreground-object causality.
+- That drift is not a timestamp-forgery detector.
+
+Break the problem into three parts, in this order:
+
+1. Pixel level, current work: beat GT-Loc's limitations and its time-prediction performance.
+2. Codec fusion, later: a codec model fused with the pixel-level model.
+3. Splice localization, later: detect a splice and localize the tampered pixels.
+
+The comparison set remains GT-Loc, Padilha et al., Bitstream CCTV, and VideoFACT, with the problem each one solves stated in `GTLOC_CCT_PROGRESS_SLIDES_next.tex`. Do not treat any of them as already solving environment-consistent CCTV verification.
