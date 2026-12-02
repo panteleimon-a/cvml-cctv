@@ -34,37 +34,42 @@
 
 \begin{center}
 {\sffamily\bfseries\LARGE problem positioning}\\[0.25em]
-{\footnotesize\color{accent} CCTV as a time-aware sensor \textbar\ scope note, 5 October 2026}
+{\footnotesize\color{accent} CCTV as a time-aware sensor \textbar\ scope note, 5 October 2026, revised 29 November 2026 (two-paper split)}
 \end{center}
 
 \slot{Πρόβλημα: 1-line}
 
-Εντοπισμός ανωμαλιών συνέπειας σε CCTV, όταν η κάμερα διαβάζεται ως time-aware sensor: visual temporal cues, timestamps και codec behaviour μαζί.
+Learn the inconsistency between the time implied by a fixed camera's stable scene and the time claimed by the video, without letting foreground motion move that estimate.
 
 \subslot{Σημαντικό: 1-line}
 
-Η οπτική της CCTV είναι σταθερή, τα timestamps και ο καιρός αφήνουν ελλιπείς εξόδους, και το resampling είναι high frequency.
+Camera traps stand in for CCTV. The view is fixed; about 70\% of CCT20 is night IR, where solar hour is unobservable, so stability must not be won by collapsing to two day/night constants.
 
 \slot{Έμμεσες λύσεις $\rightarrow$ γιατί δεν φτάνουν;}
 
 \begin{itemize}
-  \item \textbf{GT-Loc} εκτιμά image $\rightarrow$ time (month--hour) και βρίσκει τα αυθόρμητα στον χρόνο, αλλά έχει προβλήματα και θέλει νέο benchmark. Δεν ενώνει timestamp, codec και σταθερή οπτική σε έναν εντοπισμό ανωμαλίας.
-  \item \textbf{timestamp + καιρός}, για ελλιπείς εξόδους, μένουν prior. Το resampling είναι high frequency, άρα δεν κλείνουν την ασυνέπεια.
-  \item \textbf{VideoFACT} αγνοεί τα timestamps και μένει σε representation: $1024\times1024$ σε transformer block / encoder $8\times8$, temporal block που θέλει 5 frames και aggregation $5\,\mathrm{m}\times5\,\mathrm{m}$. Αυτό δεν είναι το graph μιας σταθερής κάμερας.
+  \item \textbf{Still-image timestamp checks} (Kakar and Sudha 2012, Chen et al.\ 2017, Li et al.\ 2018, Padilha et al.\ 2022) compare one still with a claimed hour and month. They do not measure frame-to-frame stability on a fixed camera, and they are not a video verifier.
+  \item \textbf{ENF} (Garg et al.\ 2011/2013, Nagothu et al.\ 2019) checks surveillance timestamps from mains flicker. It is not a scene cue, and it needs indoor electric light, so it does not cover outdoor traps.
+  \item \textbf{GT-Loc} and \textbf{TIGeR} predict month--hour from one RGB image. They were trained for another job. The frozen GT-Loc checkpoint is the related-work control on CCT20, not a timestamp-forgery detector and not the method to beat on SkyFinder.
+  \item \textbf{timestamp + weather} remain a prior for missing outputs. High-frequency resampling does not close the inconsistency.
+  \item \textbf{VideoFACT} ignores timestamps and stays in representation: a frame label and a $128\times128$ mask from \(RGB \times T\). That is not the graph of a fixed camera.
 \end{itemize}
 
 \slot{Σχετικές μέθοδοι, γιατί δεν μας λύνουν}
 
 \begin{itemize}
-  \item \textbf{GT-Loc} απαντά πότε και πού: \(RGB \rightarrow (\mathrm{time},\mathrm{location})\). Δεν ελέγχει αν εικόνα, timestamp και codec συμφωνούν, και δεν παίρνει video ή bitstream.
-  \item \textbf{VideoFACT} βγάζει frame label και spatial mask από \(RGB \times T\). Δεν έχει timestamp ή location, άρα δεν κρίνει αν το timestamp είναι σωστό.
-  \item \textbf{Bitstream CCTV} πάει από \(GOP \times 27\) σε forgery class, μόνο στο compressed domain. Δεν βλέπει RGB ούτε timestamp.
-  \item \textbf{Padilha et al.} πάνε \((RGB,\mathrm{time},\mathrm{location}) \rightarrow \{\mathrm{consistent},\mathrm{inconsistent}\}\) σε μία still εικόνα. Δεν πιάνουν codec behaviour ούτε το fixed-view motion graph.
+  \item \textbf{GT-Loc} answers when and where: \(RGB \rightarrow (\mathrm{time},\mathrm{location})\). It does not check whether image, timestamp and codec agree, and it does not take video or bitstream. \textbf{TIGeR} (CVPR 2026) is the same group's successor; run it frozen on the same protocol or cite it as a limit.
+  \item \textbf{Padilha et al.} go \((RGB,\mathrm{time},\mathrm{location}) \rightarrow \{\mathrm{consistent},\mathrm{inconsistent}\}\) on one still. They do not catch codec behaviour or the fixed-view motion graph.
+  \item \textbf{VideoFACT} emits a frame label and spatial mask from \(RGB \times T\). No timestamp or location, so it does not judge whether the timestamp is right.
+  \item \textbf{Bitstream CCTV} goes from \(GOP \times 27\) to a forgery class, compressed domain only. It sees neither RGB nor timestamp.
+  \item \textbf{ENF} timestamps video from flicker, not from the scene.
 \end{itemize}
+
+Do not claim that no paper studies temporal consistency. What is open is using an image-to-time model as a scene-based timestamp check on fixed-camera video, and measuring whether its predictions agree from frame to frame.
 
 \slot{Με ποιες μεθόδους μπορούμε να συγκριθούμε}
 
-Οι τέσσερις γραμμές δεν λύνουν την ίδια διάσταση. Το time του GT-Loc είναι month--hour, κυκλικό σε ώρες και μήνες. Το CVCS είναι το Colour and Visual Computing Symposium 2022. Το IEEE TIFS είναι το Transactions on Information Forensics and Security, από τη δουλειά του 2021.
+Οι τέσσερις γραμμές δεν λύνουν την ίδια διάσταση. Το time του GT-Loc είναι month--hour, κυκλικό σε ώρες και μήνες. Το CVCS είναι το Colour and Visual Computing Symposium 2022. Το IEEE TIFS είναι το Transactions on Information Forensics and Security, από τη δουλειά του 2021. TIGeR and ENF stay in related work, not as extra table rows.
 
 \scriptsize
 \rowcolors{2}{light}{white}
@@ -90,7 +95,7 @@ IEEE TIFS & are image, time, and location consistent & consistent vs manipulated
 Η αγκύλη του πίνακα δένει κάθε γραμμή με το μοντέλο σύγκρισης:
 
 \begin{itemize}
-  \item \textbf{GT-Loc:} CLIP ViT-L/14 ως image encoder, συν time και location encoders σε κοινό retrieval space. Temporal Metric Learning για κυκλικό month--hour.
+  \item \textbf{GT-Loc:} CLIP ViT-L/14 ως image encoder, συν time και location encoders σε κοινό retrieval space. Temporal Metric Learning για κυκλικό month--hour. Frozen checkpoint = related-work control on CCT20.
   \item \textbf{VideoFACT:} forensic branch και scene/context branch, με attention σε χώρο και χρόνο. Δύο heads, frame detection και block localization. Το loss είναι οι δύο cross-entropies.
   \item \textbf{Bitstream CCTV:} στατιστικά H.264/MPEG-4 (bitrate, quantization, motion vectors, macroblock types, GOP structure), μετά LightGBM. Η ανάγνωση του bitstream περνά από entropy decoding, CAVLC / CABAC.
   \item \textbf{Padilha et al.:} CNN για την εικόνα, ξεχωριστοί encoders για time και location, fusion, και consistency classifier. Κύριος στόχος το binary cross-entropy. Βοηθητικά: time-of-day και month. Μπορεί να εκτιμήσει capture time όταν λείπει το metadata.
@@ -102,22 +107,29 @@ IEEE TIFS & are image, time, and location consistent & consistent vs manipulated
 
 \begin{itemize}
   \item Η διάσταση που ενώνει τις τέσσερις γραμμές είναι \((RGB \times T)\) + timestamp features + bitstream/GOP features + camera context, προς consistent/inconsistent, tampering type, και modality attribution.
-  \item Η CCTV έχει σταθερή οπτική. Το corruption είναι διαφορετικό εκεί όπου η κάμερα είναι σταθερή, και το graph είναι διαφορετικό.
-  \item Ανίχνευση αυξημένου motion, με σύγκριση προς αυτό που είναι κανονικό και προς αυτό που δεν είναι.
-  \item Η comparison συνάρτηση βγάζει motion vector. Από πάνω της κάθεται attention.
+  \item \textbf{Two papers.} The programme is one method in three parts, submitted as two papers. Paper 1 is Parts 1+2 (this repo's first submission; GitHub issues \#6--\#10 are the Part 1 slice). Paper 2 is Part 3 and needs encoded video, so it is not this submission.
+  \item \textbf{Paper 1 --- Fixed-camera scene-time stability + splice detection and localization} (Parts 1+2). Data: CCT / CCT20, fixed outdoor cameras as a proxy for CCTV, 1\,s bursts, Day RGB and Night IR. Architecture: one visual--temporal backbone (smaller ViT with mid-fusion / temporal-to-visual cross-attention). Detection and localization share the same patch-level relevance maps, in line with the concept-based XAI frame (arXiv:2603.23020). Contribution: record the frozen image-to-time failure (GT-Loc control) on hour skill, night IR, and 1\,s stability; train a motion-robust fixed-camera time head; use the time-disagreement maps to detect and localize controlled alterations (splice, mask, illumination).
+  \item \textbf{1. Pixel (now, Paper 1).} Month--hour from the stable scene, so authentic 1\,s frames agree. Train for this setting. Keep spatial patch structure (patch-level temporal embeddings, dense grid predictions, or temporal-to-visual cross-attention maps) so Part 2 can paint disagreement onto pixels from the same head.
+  \item \textbf{Part 1 bars.} Overall ToD MAE $< 5.05$\,h is not enough: also beat the daytime-only circular-mean constant on Day RGB and keep non-trivial intra-day spread, so a day/night classifier cannot game stability. Compare against frozen GT-Loc \emph{and} a camera-disjoint standard CCT time head (same backbone and split, no stability/attention). Report \(f_1\to f_2\) primary alongside \(f_2\to f_3\); label 31{,}952 as pooled shared-\(f_2\) transitions.
+  \item \textbf{2. Splice (next, still Paper 1).} Detect whether the sequence was tampered, then localize the tampered pixels from the Part 1 spatial time map.
+  \item \textbf{Paper 2 --- Multimodal pixel + codec/GOP fusion and modality attribution} (Part 3). Data: encoded surveillance streams (H.264/HEVC) with native GOPs, bitrate, quantization, and motion vectors. Architecture: a second, separate compressed-domain branch (bitstream/GOP features), fused with the frozen or fine-tuned Paper 1 pixel-time model so the two estimates check each other. Contribution: the full span \((RGB \times T)\) + timestamp + GOP/bitstream, and modality attribution --- whether a conflict is the image, the metadata, or the encoding.
+  \item \textbf{3. Codec (then, Paper 2).} Fuse GOP features, including motion vectors, with that pixel time. CCT20 has no native GOPs, so this part moves to encoded video streams. Do not start Paper 2 before Paper 1 has a spatial time map.
   \item timestamp + καιρός μπαίνουν μαζί, για τις ελλιπείς εξόδους. Το resampling μένει high frequency.
-  \item Υλοποίηση: random reimplementation και external validation.
-  \item Απόδειξη: code.
-  \item Ανοιχτό: κρυμμένα datasets, και ξανά timestamp + καιρός.
+  \item Υλοποίηση: random reimplementation και external validation. Απόδειξη: code.
+  \item Ανοιχτό: κρυμμένα datasets, και ξανά timestamp + καιρός. SynthID stays out.
 \end{itemize}
 
 \slot{Novelty}
 
 Unified, camera-aware multimodal framework that treats CCTV as a time-aware sensor, jointly modeling visual temporal cues, timestamps and codec behaviour to produce a consistent-aware model capable of locating those anomalies.
 
+Paper 1 claims the scene-based timestamp check, frame-to-frame stability, and splice detection/localization from the same patch maps. Paper 2 claims modality attribution by fusing that pixel time with GOP/bitstream features. Do not write the full multimodal sentence as if one submission already covers codec fusion.
+
+To our knowledge, no prior work evaluates image-to-time models as a scene-based timestamp check on fixed-camera video, or quantifies their frame-to-frame stability. Content-based timestamp verification has been a still-image task. In video it has relied on coding traces or ENF. We show that a current open image-to-time model, GT-Loc, is not reliable in this setting.
+
 \vspace{1.1em}
 {\color{rule}\rule{\linewidth}{0.4pt}}
 \vspace{0.35em}
-{\footnotesize\color{accent} Arranged from the handwritten problem-positioning sheet of 5 October 2026. Unclear benchmarking cells are filled from the prior comparison note: CVCS is the Colour and Visual Computing Symposium, the bitstream row is \(GOP \times 27\) rather than a misread name, VideoFACT localizes on \(128\times128\) blocks, and Padilha et al.\ is IEEE TIFS. The word ``attentive'' was struck out of the novelty sentence and is not part of the claim. The word «αυθόρμητα» on the GT-Loc line is kept as read.}
+{\footnotesize\color{accent} Arranged from the handwritten problem-positioning sheet of 5 October 2026. Comparison cells follow the prior note. The 15 October meeting moved splice before codec and placed GT-Loc in related work as a control that does not apply. The 29 November literature note bounds novelty away from ``no paper on temporal consistency,'' and adds the Part 1 non-collapse bar, in-domain CCT control, spatial hooks, pair-counting rule, encoded-video domain for Part 3, and the two-paper split (Paper 1 = Parts 1+2; Paper 2 = Part 3). The word ``attentive'' was struck out of the novelty sentence and is not part of the claim.}
 
 \end{document}

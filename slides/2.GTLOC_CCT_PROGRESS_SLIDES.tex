@@ -1,0 +1,314 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\setmainfont{Arial}
+\setsansfont{Arial}
+
+\definecolor{aiia}{HTML}{1A3A5C}
+\definecolor{muted}{HTML}{555555}
+\definecolor{rule}{HTML}{C5D4E4}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=aiia}
+\setbeamercolor{frametitle}{fg=aiia,bg=white}
+\setbeamercolor{title}{fg=aiia}
+\setbeamercolor{item}{fg=aiia}
+\setbeamercolor{block title}{fg=aiia,bg=white}
+\setbeamercolor{block body}{fg=black,bg=white}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\textcolor{aiia}{\raisebox{0.15ex}{\scriptsize$\blacksquare$}}}
+\setbeamertemplate{itemize subitem}{\textcolor{aiia}{\raisebox{0.1ex}{\tiny$\bullet$}}}
+\setbeamertemplate{footline}{%
+  \hfill{\scriptsize\color{muted}\insertframenumber\hspace{1.2em}}\vspace{0.6em}%
+}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamersize{text margin left=1.1cm,text margin right=1.1cm}
+\setlength{\parskip}{0.25em}
+
+\title{Closing GT-Loc Testing \& Design Decisions}
+\subtitle{Progress Update --- 29 November 2026}
+\author{Panteleimon Angelidis}
+\institute{National Technical University of Athens\\
+School of Electrical \& Computer Engineering}
+\date{2 December 2026}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\vspace{1.6cm}
+\begin{center}
+{\color{aiia}\LARGE\bfseries Closing GT-Loc Testing \& Design Decisions}\\[0.55em]
+{\large Progress Update --- after the previous meeting}\\[1.4em]
+{\color{muted}Panteleimon Angelidis}\\[0.25em]
+{\footnotesize\color{muted}National Technical University of Athens\\
+School of Electrical \& Computer Engineering}\\[1.2em]
+{\footnotesize\color{muted}Meeting: 2 December 2026, $\sim$17:30}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Outline}
+\begin{itemize}
+  \item Closing GT-Loc testing (top-$k$ readout vs.\ argmax)
+  \item Literature additions since the last meeting
+  \item Three design decisions before training the proposed head
+  \item Two-paper split (Parts 1+2 vs.\ codec fusion)
+  \item Asks for this meeting
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Where we left off}
+\begin{itemize}
+  \item Frozen GT-Loc reimplemented (time pathway only) and reproduced on SkyFinder
+  \item Full CCT20 filtered to 15{,}976 canonical 1\,s triplets (47{,}928 frames)
+  \item Burst drift non-zero; both $f_1\!\rightarrow\!f_2$ and $f_2\!\rightarrow\!f_3$ must be reported
+  \item Open then: why near-simultaneous frames disagree, and whether a softer readout helps
+\end{itemize}
+\vspace{0.45em}
+{\footnotesize\color{muted}
+This deck closes that GT-Loc testing thread and asks for agreement on the Part~1 architecture before training.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+\vspace{2.4cm}
+{\color{aiia}\Huge\bfseries 1.\ Closing GT-Loc Testing}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Top-$k$ softmax readout (training-free)}
+\small
+\textbf{Hypothesis.} Part of the 1\,s disagreement is argmax discreteness on near-static IR frames, not only encoder drift.
+\vspace{0.2em}
+\begin{itemize}\setlength{\itemsep}{0.12em}
+  \item Same Phase-2 embeddings: 15{,}976 triplets / 47{,}928 frames; $\sim$70.5\% Night IR
+  \item Score gallery stamps by cosine; keep top $k$; weight with $\mathrm{softmax}(s/\tau)$
+  \item Circular weighted mean of hour and month (no retraining, no new images)
+  \item Recommended setting: $k{=}200$, $\tau{=}10^{-4}$ (scores are tiny; larger $\tau$ collapses to uniform)
+\end{itemize}
+\vspace{0.15em}
+{\footnotesize\color{muted}
+$k{=}1$ recovers the Phase-2 argmax baseline. Full grid in \texttt{docs/PHASE2\_TOPK.md}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Results: accuracy vs.\ stability}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{center}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Metric} (47{,}928 frames) &
+\textbf{Constant} &
+\textbf{GT-Loc argmax} &
+\textbf{Top-$k$} \\
+& & & {\scriptsize $k{=}200$, $\tau{=}10^{-4}$} \\
+\midrule
+Overall ToD MAE & \textbf{5.05\,h} & 5.98\,h & 6.00\,h \\
+FCR 1\,s --- Overall (0.5\,h / 1\,h) & --- & 24.87\% / 10.85\% & 18.34\% / 6.31\% \\
+FCR 1\,s --- Night IR & --- & 30.71\% / 14.57\% & 23.30\% / 8.55\% \\
+FCR 1\,s --- Day RGB & --- & 10.94\% / 1.96\% & 6.52\% / 0.94\% \\
+Animal/empty jitter ratio (Night IR) & --- & $2.5\times$ & $1.8\times$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{0.35em}
+\normalsize
+\begin{itemize}\setlength{\itemsep}{0.08em}
+  \item Stability improves; domain accuracy does \textbf{not}
+  \item Part of the night animal/empty gap was argmax ``sticking'' on empty IR
+  \item Constant predictor still beats GT-Loc on overall ToD MAE
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{FCR falls; MAE does not}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth]{../docs/phase2_figures/topk_fcr_vs_mae.png}\\
+{\scriptsize\color{muted}FCR vs.\ ToD MAE across the $(k,\tau)$ grid}
+\end{center}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth]{../docs/phase2_figures/topk_fcr_vs_k.png}\\
+{\scriptsize\color{muted}FCR vs.\ $k$ (saturates near $k{=}200$)}
+\end{center}
+\end{column}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Proposal: close GT-Loc testing here}
+\begin{itemize}
+  \item Softening the readout shows that some 1\,s conflict was a discrete lookup artifact
+  \item The binding failure is still \textbf{hour skill} on CCT20 (and Night IR)
+  \item Keep argmax and the charitable top-$k$ setting in the sensitivity analysis
+  \item Do not spend further cycles on frozen-checkpoint readout tweaks
+\end{itemize}
+\vspace{0.45em}
+{\footnotesize\color{muted}
+\texttt{cvt.npy} has no true night stamps (gap $\sim$04:57--22:43). That limits IR hour prediction, but night MAE ($\sim$7.2\,h) is far above the $\sim$0.70\,h gallery-gap floor --- so the gap is not the whole story.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+\vspace{2.4cm}
+{\color{aiia}\Huge\bfseries 2.\ Literature Additions}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Related work filled in}
+\small
+\begin{itemize}\setlength{\itemsep}{0.22em}
+  \item \textbf{Still-image timestamp checks:} Kakar \& Sudha 2012; Chen et al.\ 2017; Li et al.\ 2018; Padilha et al.\ (IEEE TIFS 2022)
+  \item \textbf{ENF on surveillance video:} Garg et al.\ 2011/2013; Nagothu et al.\ 2019 --- largely indoor AC lighting
+  \item \textbf{Adjacent-frame prediction instability:} Shankar et al.\ (ICCV 2021)
+  \item \textbf{TIGeR} (CVPR 2026): GT-Loc successor with Entropy-Adaptive Reranking
+\end{itemize}
+\vspace{0.35em}
+{\footnotesize\color{muted}
+Comparison-table rows stay GT-Loc, Padilha, Bitstream CCTV, VideoFACT. TIGeR and ENF stay in related work, not as extra rows.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+\vspace{2.4cm}
+{\color{aiia}\Huge\bfseries 3.\ Decisions Before Training}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Decision A --- backbone \& spatial hooks}
+\textbf{Ask.} Prefer a smaller ViT with mid-fusion / temporal-to-visual cross-attention?
+\vspace{0.35em}
+\begin{itemize}
+  \item Aligns with early/mid-fusion discussion and concept-based XAI (arXiv:2603.23020)
+  \item Patch-level relevance maps pass to Part~2 splice localization
+  \item Avoid compressing time into a single global [CLS] vector
+\end{itemize}
+\vspace{0.35em}
+{\footnotesize\color{muted}
+Part~1 and Part~2 share the same maps: detection and localization are not a second head bolted on later.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Decision B --- in-domain control \& non-collapse}
+\textbf{Ask.} Add a camera-disjoint CCT time head (same backbone/split, no stability/attention), and a separate Day-RGB MAE bar?
+\vspace{0.35em}
+\begin{itemize}
+  \item $\sim$70\% Night IR $\Rightarrow$ an unweighted head can become a day/night classifier
+  \item Two fixed hour stamps can beat 5.05\,h overall and reach 0\% burst FCR
+  \item In-domain control isolates architecture gain from plain fine-tuning
+  \item Day-RGB MAE + non-trivial intra-day hour spread block that collapse
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Decision C --- skip frozen TIGeR testing?}
+\textbf{Ask.} Treat TIGeR as related work / limit, rather than another frozen CCT20 run?
+\vspace{0.35em}
+\begin{itemize}
+  \item TIGeR improves readout (Entropy-Adaptive Reranking)
+  \item Our top-$k$ already softened GT-Loc's argmax: FCR dropped, ToD MAE stayed $\sim$6.00\,h vs.\ 5.98\,h
+  \item The failure mode is domain accuracy, not only discrete retrieval
+\end{itemize}
+\vspace{0.35em}
+{\footnotesize\color{muted}
+Cite TIGeR; do not claim that no paper studies temporal consistency.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Proposed submission split}
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.70\textwidth}@{}}
+\toprule
+\textbf{Paper} & \textbf{Content} \\
+\midrule
+\textbf{Paper 1} &
+Spatio-temporal inconsistency learning: Part~1 (motion-robust month--hour head) + Part~2 (splice detection \& localization from the same maps) \\[0.55em]
+\textbf{Paper 2} &
+Same pixel-time model + codec / GOP fusion for modality attribution (Part~3; future; needs encoded streams --- CCT20 has no native GOPs) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{0.55em}
+Order stays fixed: spatial time map before splice, before codec fusion.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Open: alternative time formulations?}
+\small
+Raised in the 29/11 note --- for discussion, not a committed redesign:
+\vspace{0.25em}
+\begin{itemize}
+  \item Local dynamical simulation (state-space / Mamba-style)
+  \item Multi-scale temporal graph synchronization
+\end{itemize}
+\vspace{0.35em}
+\textbf{Working preference in the repo:} smaller ViT + mid-fusion / temporal-to-visual cross-attention, with Day/Night batch or loss balance and a tuned $\lambda_{\mathrm{burst}}$ so FCR is never bought by killing Day-RGB MAE.
+\vspace{0.35em}
+{\footnotesize\color{muted}
+If we keep the cross-attention path, alternatives stay as related discussion, not parallel training tracks.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Asks for this meeting}
+\begin{enumerate}
+  \item Agree to close frozen GT-Loc testing (argmax + charitable top-$k$ in sensitivity analysis)
+  \item Confirm smaller ViT + mid-fusion / temporal-to-visual cross-attention (no [CLS]-only head)
+  \item Confirm in-domain CCT control + Day-RGB non-collapse bar
+  \item Confirm citing TIGeR without a second frozen readout campaign
+  \item Confirm Paper~1 = Parts 1+2; Paper~2 = codec / modality attribution
+\end{enumerate}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary}
+\begin{itemize}
+  \item Top-$k$ readout lowered 1\,s FCR but left ToD MAE worse than a constant predictor
+  \item Related work now includes still-image time checks, ENF, Shankar, and TIGeR
+  \item Before training: spatial hooks, in-domain control, daytime non-collapse
+  \item Next after agreement: train the Part~1 motion-robust month--hour head
+\end{itemize}
+\vspace{0.5em}
+{\footnotesize\color{muted}
+Results and write-ups: \url{https://github.com/panteleimon-a/cvml-cctv/tree/main/docs}}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+\vspace{2.2cm}
+{\color{aiia}\Huge\bfseries Discussion}\\[1.0em]
+{\large Thank you}\\[1.4em]
+{\footnotesize\color{muted}
+Primary control:\\
+Shatwell et al., GT-Loc, ICCV 2025.\\
+\url{https://arxiv.org/abs/2507.10473}\\[0.6em]
+Successor (related work):\\
+TIGeR, CVPR 2026.\\
+\url{https://arxiv.org/abs/2603.24749}}
+\end{center}
+\end{frame}
+
+\end{document}

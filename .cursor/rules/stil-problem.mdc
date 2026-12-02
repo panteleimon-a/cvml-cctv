@@ -5,19 +5,41 @@ alwaysApply: true
 
 # Spatio-Temporal Inconsistency Learning
 
-The top-level problem, revised by the user on 15 October 2026, is an environment-consistent framework: temporally aware time predictions that are not diffused by motion noise, usable for CCTV video verification.
+The top-level problem, revised 15 October 2026 and again 29 November 2026, is an environment-consistent framework: temporally aware time predictions that are not diffused by motion noise, usable for CCTV video verification.
 
-The burst result on GT-Loc is the ground, not the detector:
+One line: learn the inconsistency between the time implied by a fixed camera's stable scene and the time claimed by the video, without letting foreground motion move that estimate.
+
+A fixed outdoor camera should yield one environment time. Camera traps stand in for CCTV. That prediction has to stay on the stable scene when people, vehicles, or animals move, and it is the reference that later says whether the video was tampered and where.
+
+The burst result on the frozen GT-Loc checkpoint is the ground, not the detector:
 
 - Near-simultaneous frames should agree if the cue is the stable environment.
 - Non-zero drift shows sensitivity to short-term visual change.
 - That drift does not prove foreground-object causality.
 - That drift is not a timestamp-forgery detector.
 
-Break the problem into three parts, in this order:
+Break the problem into three parts, submitted as two papers, in this order:
 
-1. Pixel level, current work: beat GT-Loc's limitations and its time-prediction performance.
-2. Codec fusion, later: a codec model fused with the pixel-level model.
-3. Splice localization, later: detect a splice and localize the tampered pixels.
+1. Pixel level, current work, Paper 1: a motion-robust month–hour head on the stable scene, so authentic 1 s frames agree. The released GT-Loc checkpoint is the related-work control: it was trained for another job and does not apply here. Record its CCT20 failure. Train the next model for this setting. GitHub issues #6–#10 are this slice of the first submission.
+2. Splice, next, still Paper 1: on that pixel time, decide whether the sequence was tampered, then paint the disagreement onto the tampered pixels. Detection and localization share the same patch-level relevance maps (smaller ViT with mid-fusion / temporal-to-visual cross-attention), in line with the concept-based XAI frame (arXiv:2603.23020). Controlled alterations: splice, mask, illumination.
+3. Codec fusion, then, Paper 2: a second compressed-domain branch (GOP features, including motion vectors) fused with the frozen or fine-tuned Paper 1 pixel-time model so the two estimates must agree. CCT20 has no native GOPs, so this part moves to encoded surveillance streams (H.264/HEVC). The contribution is modality attribution: whether a conflict is the image, the metadata, or the encoding. Do not start Paper 2 before Paper 1 has a spatial time map.
 
-The comparison set remains GT-Loc, Padilha et al., Bitstream CCTV, and VideoFACT, with the problem each one solves stated in `GTLOC_CCT_PROGRESS_SLIDES_next.tex`. Do not treat any of them as already solving environment-consistent CCTV verification.
+The comparison set remains GT-Loc, Padilha et al., Bitstream CCTV, and VideoFACT, with the problem each one solves stated in `docs/PROBLEM_POSITIONING.pdf` and `slides/1.GTLOC_CCT_PROGRESS_SLIDES.tex`. Do not treat any of them as already solving environment-consistent CCTV verification.
+
+Related work that is not a comparison-table row: still-image timestamp checks (Kakar and Sudha 2012, Chen et al. 2017, Li et al. 2018, Padilha et al. 2022), ENF on surveillance video (Garg et al. 2011/2013, Nagothu et al. 2019), and TIGeR (CVPR 2026), the GT-Loc successor. Either run TIGeR frozen on the same protocol or cite it as a limit. Do not claim that no paper studies temporal consistency.
+
+## Part 1 experimental bars
+
+Phases 1–3 of the GT-Loc study plan are the recorded control, not the method to beat on SkyFinder. On CCT20 the frozen checkpoint loses to a constant ToD predictor (5.98 h vs 5.05 h overall) and false-alarms on authentic pairs (FCR 24.87% at 0.5 h and 10.85% at 1 h on 31,952 pooled transitions). About 70% of frames are night IR, and `cvt.npy` has no true night stamps. A further top-k readout is closed.
+
+The next pixel model is trained for second-scale fixed-camera pairs. Success is not SkyFinder. It must clear all of the following on the same 15,976 canonical CCT20 triplets:
+
+- **Overall skill.** Daytime-and-night ToD MAE strictly below the 5.05 h overall constant is necessary and not sufficient.
+- **Non-collapse.** About 70% of CCT20 is night IR, where solar hour is physically unobservable. A day/night classifier that emits two fixed constants can beat 5.05 h overall and reach 0% burst FCR. Part 1 must also beat the daytime-only circular-mean constant on Day RGB frames, and must keep a non-trivial intra-day spread of predicted hour (not collapse to one daytime stamp).
+- **In-domain control.** A camera-disjoint standard CCT time head, same backbone and split, trained without the stability or attention mechanism, sits beside frozen GT-Loc. Gains of the proposed head over this control isolate the motion-robust design from in-domain training.
+- **Spatial hooks for Part 2.** Do not pool the image to a single global [CLS] time only. Keep patch-level temporal embeddings, dense grid predictions, or temporal-to-visual cross-attention maps, so Part 2 localization can come from the same head.
+- **Pair counting.** Each triplet contributes two authentic 1 s pairs that share the middle frame \(f_2\). \(f_1 \to f_2\) and \(f_2 \to f_3\) had different marginal dispersions. Report \(f_1 \to f_2\) as the primary transition alongside \(f_2 \to f_3\). Label a 31,952-pair figure as pooled, never as independent pairs.
+
+Training constraints for the proposed head (Day RGB / Night IR batch or loss balance, and \(\lambda_{\mathrm{burst}}\) so FCR is never bought by killing Day-RGB MAE) are tracked in `.cursor/rules/part1-cross-attention.mdc`.
+
+SynthID stays out of this design.

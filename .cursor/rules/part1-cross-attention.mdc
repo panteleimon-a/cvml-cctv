@@ -1,0 +1,37 @@
+---
+description: Part 1 pixel-time model (smaller ViT, temporal-to-visual cross-attention) — architecture tracking and training constraints
+alwaysApply: true
+---
+
+# Part 1 model — motion-robust month–hour head
+
+Living tracker for the **proposed** Paper 1 Part 1 model. This is not the frozen GT-Loc Phase 2 control (`cct20_phase2_*`). Intended backbone: smaller ViT with mid-fusion / temporal-to-visual cross-attention. Detection and localization (Part 2) share the same patch-level relevance maps. Issues #6–#10. Experimental bars stay in `.cursor/rules/stil-problem.mdc`.
+
+Do not train a global [CLS]-only head. Keep patch-level temporal embeddings, a dense grid, or temporal-to-visual cross-attention maps.
+
+## Training constraints (do not drop)
+
+Two collapse modes will pass overall MAE / FCR if these are ignored. Both must be in the training loop and in checkpoint selection.
+
+### 1. Balance Day RGB and Night IR in the batch or the loss
+
+About 70% of CCT20 is Night IR, and solar hour is physically unobservable there. Unweighted loss lets night gradients dominate and push the network toward mean hour stamps. That can beat 5.05 h overall and reach 0% burst FCR without learning intra-day solar cues.
+
+- Use balanced sampling (for example 50/50 Day–Night per batch), **or** condition the head / loss on whether the frame is RGB or IR.
+- The point is to force fine solar-cue learning on Day RGB, not to equalize night MAE with day MAE.
+
+### 2. Keep \(\lambda_{\mathrm{burst}}\) from collapsing the head
+
+The stability term penalizes the hour–month difference between authentic 1 s frames \(f_1\) and \(f_2\). If \(\lambda_{\mathrm{burst}}\) is large relative to the accuracy loss, the cheapest zero is a constant prediction. That kills Day-RGB MAE while FCR looks solved.
+
+Tune \(\lambda_{\mathrm{burst}}\) on validation by watching **both** Day-RGB MAE and 1 s FCR at the same time. **Never accept a checkpoint that improves FCR by killing Day-RGB MAE.**
+
+## Checkpoint gate
+
+A candidate is admissible only if, on the camera-disjoint val split:
+
+- Day-RGB ToD MAE is not worse than the previous best (and is on track vs the daytime-only circular-mean constant).
+- Predicted hour on Day RGB keeps a non-trivial intra-day spread (not one daytime stamp).
+- 1 s FCR is reported, not optimized in isolation.
+
+The in-domain control (#10) trains **without** this stability term and **without** the attention mechanism. Do not apply \(\lambda_{\mathrm{burst}}\) there.

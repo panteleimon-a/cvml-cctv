@@ -1,24 +1,46 @@
-# Study Plan: External Validation of GT-Loc on CCT20
+# Study Plan: External Validation of GT-Loc on CCT20, then STIL Part 1
 
 ## Scientific objective
 
-This study validates pretrained GT-Loc on the Caltech Camera Traps (CCT20) benchmark at two levels:
+Phases 1–3 record pretrained GT-Loc as a related-work control on the Caltech
+Camera Traps (CCT20) benchmark, with camera traps as a proxy for CCTV:
 
 - **Level 1 — zero-shot image-to-time generalization:** evaluate the estimator
   \(I \rightarrow \hat{t}=(\hat{h},\hat{m})\) on surveillance-style imagery using
   circular time-of-day (ToD) error, circular time-of-year (ToY) error, and TPS.
 - **Level 2 — intra-sequence burst stability:** measure prediction drift across
   near-simultaneous frames from the same trigger sequence.
-- **Deferred endpoint:** controlled pixel alterations and direct comparison with
-  a multimodal timestamp-consistency classifier.
+
+That control is recorded (`docs/PHASE2_RESULTS.md`, `docs/PHASE2_TOPK.md`).
+GT-Loc loses to a constant ToD predictor (5.98 h vs 5.05 h overall) and
+false-alarms on authentic pairs. A further top-k readout is closed. SkyFinder
+numbers are not the next endpoint.
+
+**STIL Part 1** then trains a motion-robust month–hour head for this setting.
+**Part 2** (splice detect, then localize) stays in the same paper. **Part 3**
+(codec/GOP fusion on encoded video) is a second paper and waits until Part 1
+holds still on authentic pairs. SynthID is out of scope.
+
+Two papers:
+
+- **Paper 1** — Parts 1+2. Fixed-camera scene-time stability plus splice
+  detection and localization on CCT / CCT20. First submission. GitHub issues
+  #6–#10 are the Part 1 slice. Intended backbone: smaller ViT with mid-fusion /
+  temporal-to-visual cross-attention; detection and localization share
+  patch-level relevance maps (arXiv:2603.23020).
+- **Paper 2** — Part 3. Multimodal pixel + codec/GOP fusion and modality
+  attribution on encoded H.264/HEVC streams. A second compressed-domain branch
+  fused with the frozen or fine-tuned Paper 1 pixel-time model. Do not start
+  this paper before Paper 1 has a spatial time map.
 
 The phased roadmap is:
 
-1. Reproduce GT-Loc on SkyFinder.
-2. Evaluate clean CCT20 images zero-shot.
-3. Evaluate intra-sequence burst stability.
-4. Defer controlled pixel alteration until the baseline is established.
-5. Design matched conflict sets for model comparison.
+1. Reproduce GT-Loc on SkyFinder. *(done)*
+2. Evaluate clean CCT20 images zero-shot. *(done)*
+3. Evaluate intra-sequence burst stability. *(done)*
+4. Train and test the Part 1 time head against the bars below. *(Paper 1)*
+5. Controlled splices: detect, then localize from the Part 1 spatial map. *(Paper 1)*
+6. Codec/GOP fusion on encoded video streams (CCT20 has no native GOPs). *(Paper 2)*
 
 ## Evaluation pipeline
 
@@ -48,16 +70,30 @@ flowchart TD
         sequences --> burstInference --> drift --> strata
     end
 
-    subgraph future ["Deferred comparison"]
-        alterations["Controlled pixel alterations"]
-        conflicts["Matched timestamp-conflict sets"]
-        comparison["Compare retrieval and cross-attention models"]
-        alterations --> conflicts --> comparison
+    subgraph stil1 ["STIL Part 1 / Paper 1: motion-robust time head"]
+        control["Frozen GT-Loc + camera-disjoint CCT time head"]
+        proposed["Proposed head with spatial time map"]
+        bars["Daytime non-collapse + FCR on f1-f2 and f2-f3"]
+        control --> proposed --> bars
+    end
+
+    subgraph stil2 ["STIL Part 2 / Paper 1: splice"]
+        detect["Detect tampered sequence"]
+        localize["Paint disagreement onto pixels"]
+        detect --> localize
+    end
+
+    subgraph stil3 ["STIL Part 3 / Paper 2: codec"]
+        encoded["Encoded video streams"]
+        gop["GOP / motion-vector fusion with pixel time"]
+        encoded --> gop
     end
 
     skyfinder --> inference
     metrics --> sequences
-    strata --> alterations
+    strata --> control
+    bars --> detect
+    localize --> encoded
 ```
 
 ## Phase 1: GT-Loc baseline reproduction and checkpoint setup
@@ -204,16 +240,73 @@ secondary endpoint:
   pixels; exposure changes, flash, compression, and background motion are
   competing explanations.
 
-## Phase 4: controlled pixel alteration benchmark (deferred)
+## Pair counting (all later phases)
 
-After the baseline:
+The evaluation set is 15,976 canonical 1 s triplets. Each triplet contributes
+two authentic transitions, \(f_1 \to f_2\) and \(f_2 \to f_3\), that share the
+middle frame \(f_2\) and had different marginal dispersions in Phase 2
+(FCR at 0.5 h: 26.65% vs 23.09%). Report \(f_1 \to f_2\) as the primary
+transition alongside \(f_2 \to f_3\). Label a 31,952-pair figure as pooled
+shared-\(f_2\) transitions, never as 31,952 independent pairs.
+
+## STIL Part 1: motion-robust time head
+
+Train for second-scale fixed-camera pairs on a camera-disjoint CCT split.
+Success is not beating GT-Loc on SkyFinder.
+
+### Models on the same split
+
+| Model | Role |
+|---|---|
+| Frozen GT-Loc checkpoint | Related-work control (zero-shot, other job) |
+| Standard CCT time head | In-domain control: same backbone and camera-disjoint split, trained without the stability or attention mechanism |
+| Proposed head | Motion-robust design under test |
+
+Gains of the proposed head over the standard CCT head isolate architecture and
+pair-consistency training from in-domain data. Gains over frozen GT-Loc alone
+do not.
+
+### Non-collapse bars
+
+About 70% of CCT20 is night IR, where solar hour is physically unobservable. A
+day/night classifier that emits two fixed constants (for example 11:00 and
+02:15) can beat 5.05 h overall ToD MAE and reach 0% burst FCR. Part 1 must
+clear all of:
+
+- Overall ToD MAE strictly below the 5.05 h constant (circular mean of all
+  true capture times). Necessary, not sufficient.
+- ToD MAE on Day RGB frames strictly below a circular-mean constant fitted
+  only on those Day RGB frames.
+- Non-trivial intra-day spread of predicted hour on Day RGB (circular
+  standard deviation not near 0; predicted hour must vary with true hour).
+- Lower FCR than the recorded GT-Loc rates on the same triplets, still split
+  by day/night and by empty/animal, with \(f_1 \to f_2\) reported primary.
+
+Fit the daytime constant inside the Day RGB group. Do not reuse the overall
+3.80 h mean, which is pulled toward the night-heavy sample.
+
+### Spatial hooks for Part 2
+
+Do not pool the image to a single global [CLS] time only. Preserve patch
+tokens as patch-level temporal embeddings, dense grid predictions, or
+temporal-to-visual cross-attention maps, so Part 2 can paint disagreement
+onto pixels from the same head. A global-only head can flag a tampered
+sequence and cannot localize which pixels caused the shift.
+
+## Phase 4 / STIL Part 2: splice detection then localization
+
+After Part 1 holds still on authentic pairs:
 
 - splice or mask foreground animals;
 - apply directional illumination changes or shadow erasure;
 - simulate fog or haze;
 - apply JPEG compression, Gaussian noise, or other CCTV artifacts.
 
-Measure:
+First detect whether the sequence was tampered (against authentic 1 s pairs).
+Then localize the tampered pixels from the Part 1 spatial time map.
+
+Measure sequence-level detection and a pixel or patch localization score, not
+only
 
 \[
 \delta_{\mathrm{tamper}}=
@@ -222,21 +315,19 @@ Measure:
 \hat{t}(I_{\mathrm{pristine}})\right).
 \]
 
-## Later model-comparison study
+Matched conflict sets (hour shifts of \(\pm 3\), \(\pm 6\), \(\pm 12\) hours;
+season shifts of \(\pm 6\) months; true burst pairs as pristine controls)
+remain the protocol for claimed-timestamp inconsistency.
 
-GT-Loc is an asymmetric image-to-time estimator. A claimed timestamp requires a
-post-hoc threshold on cyclic error, while a multimodal cross-attention model can
-directly estimate
-\(P(\mathrm{authentic}\mid I,t_{\mathrm{claimed}})\).
+## STIL Part 3 / Paper 2: codec / GOP fusion
 
-Construct matched CCT conflict sets:
-
-- hour shifts of \(\pm3\), \(\pm6\), and \(\pm12\) hours;
-- season shifts of \(\pm6\) months;
-- true burst pairs as pristine controls.
-
-Compare AUROC, AUPRC, F1, and expected calibration error only after Phases 1–3
-establish the external baseline.
+CCT20 images have no native GOPs or motion vectors. This is Paper 2. It moves
+to encoded surveillance streams (H.264/HEVC) with native GOPs, bitrate,
+quantization, and motion vectors. Add a second compressed-domain branch and
+fuse it with the frozen or fine-tuned Paper 1 pixel-time model so the two
+estimates must agree. The extra question is modality attribution: whether a
+conflict is the image, the metadata, or the encoding. Do not start this part
+before Part 1 is stable and Part 2 has a localization head.
 
 ## Deliverables
 
@@ -244,6 +335,12 @@ establish the external baseline.
   SkyFinder reproduction.
 - A validated CCT20 manifest and exclusion log.
 - Per-image zero-shot predictions and Level 1 metrics.
-- Per-pair burst drift values and Level 2 subgroup analysis.
-- A final validation report supporting the subsequent model-comparison design.
+- Per-pair burst drift values and Level 2 subgroup analysis, with \(f_1\to f_2\)
+  primary alongside \(f_2\to f_3\).
+- Part 1 (Paper 1): proposed head, camera-disjoint in-domain control, daytime
+  constant bar, intra-day spread, and a spatial time map usable by Part 2.
+  Issues #6–#10.
+- Part 2 (Paper 1): splice detection and localization on the same head.
+- Part 3 (Paper 2): GOP fusion on encoded video, not on CCT20 stills;
+  modality attribution.
 

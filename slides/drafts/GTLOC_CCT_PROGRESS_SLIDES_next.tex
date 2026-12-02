@@ -297,28 +297,28 @@ Per-sequence distances archived under\\
 
 %---------------------------------------------------------------------
 \begin{frame}{Spatio-Temporal Inconsistency Learning}
-\textbf{Problem.} An environment-consistent framework that outputs temporally aware time predictions, is not diffused by motion noise, and can verify CCTV video.
-\vspace{0.4em}
+\textbf{Problem.} Learn the inconsistency between the time implied by a fixed camera's stable scene and the time claimed by the video, without letting foreground motion move that estimate.
+\vspace{0.35em}
 
 {\footnotesize\color{muted}
-Ground from the burst result: near-simultaneous frames should agree when the cue is the stable environment. The observed drift shows sensitivity to short-term visual change. It does not prove foreground causality, and it is not a timestamp-forgery detector.}
-\vspace{0.7em}
+Camera traps stand in for CCTV. Frozen GT-Loc is the related-work control, not a timestamp-forgery detector. Still-image timestamp checks and ENF already exist. What is open is a scene-based image-to-time check on fixed-camera video, and whether its predictions agree from frame to frame.}
+\vspace{0.55em}
 
 \begin{columns}[T]
 \begin{column}{0.32\textwidth}
 {\color{aiia}\bfseries 1. Pixel level}\\[0.2em]
-{\scriptsize\color{aiia}\bfseries NOW}\\[0.25em]
-Beat GT-Loc's limitations and its time-prediction performance. This is the model under test.
+{\scriptsize\color{aiia}\bfseries NOW, PAPER 1}\\[0.25em]
+Train a motion-robust month--hour head. Spatial time map, daytime non-collapse bar, in-domain CCT control beside frozen GT-Loc.
 \end{column}
 \begin{column}{0.32\textwidth}
-{\color{aiia}\bfseries 2. Codec fusion}\\[0.2em]
-{\scriptsize\color{muted}\bfseries NEXT}\\[0.25em]
-A codec model, fused with the pixel-level model.
+{\color{aiia}\bfseries 2. Splice}\\[0.2em]
+{\scriptsize\color{muted}\bfseries NEXT, STILL PAPER 1}\\[0.25em]
+Detect a tampered sequence, then paint disagreement onto the pixels from the Part 1 map.
 \end{column}
 \begin{column}{0.32\textwidth}
-{\color{aiia}\bfseries 3. Splice localization}\\[0.2em]
-{\scriptsize\color{muted}\bfseries NEXT}\\[0.25em]
-Detect a splice and localize the tampered pixels.
+{\color{aiia}\bfseries 3. Codec fusion}\\[0.2em]
+{\scriptsize\color{muted}\bfseries THEN: PAPER 2}\\[0.25em]
+GOP / motion-vector fusion on encoded video. CCT20 has no native GOPs.
 \end{column}
 \end{columns}
 \end{frame}
@@ -396,15 +396,15 @@ This separates a discrete lookup failure from an encoder distracted by harmless 
 %---------------------------------------------------------------------
 \begin{frame}{Method roadmap}
 \begin{enumerate}
-  \item \textbf{Fixed-view environmental prior}\\
-        Authentic near-simultaneous frames should satisfy $\Delta\hat{t}\approx 0$
-  \item \textbf{Motion-robust comparison}\\
-        Relevance / matrix-attention over fixed-view motion, before heavy generative cleanup
-  \item \textbf{Illumination / shadow prior (open)}\\
-        Optional shadow-diffusion component for lighting change; placement relative to attention remains a design choice
+  \item \textbf{Part 1 --- pixel time, now (Paper 1)}\\
+        Fixed-view environmental prior, $\Delta\hat{t}\approx 0$ on authentic 1\,s pairs; spatial time map; in-domain control and daytime non-collapse bar
+  \item \textbf{Part 2 --- splice, next (still Paper 1)}\\
+        Detect a tampered sequence, then paint disagreement onto pixels from the Part 1 map
+  \item \textbf{Part 3 --- codec, then (Paper 2)}\\
+        Second compressed-domain branch fused with the Paper 1 pixel-time model; modality attribution on encoded video
 \end{enumerate}
 \vspace{0.5em}
-Codec / bitstream analysis remains deferred, consistent with the agreed scope.
+Illumination / shadow prior remains open. SynthID stays out of this design.
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -413,7 +413,7 @@ Codec / bitstream analysis remains deferred, consistent with the agreed scope.
   \item GT-Loc time pathway reimplemented and reproduced on SkyFinder
   \item Full CCT20 downloaded and filtered to 15{,}976 canonical 1\,s triplets
   \item Burst analysis shows non-zero, asymmetric transition statistics; both gaps must be reported
-  \item Next: FCR and/or empty--animal comparison, then fixed-view attention design
+  \item Next: Paper 1 Part 1 time head against the daytime non-collapse bar and the in-domain CCT control, then splice (still Paper 1), then Paper 2 codec fusion on encoded video
 \end{itemize}
 \end{frame}
 
